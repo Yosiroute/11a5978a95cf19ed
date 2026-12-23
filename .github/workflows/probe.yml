@@ -1,0 +1,29 @@
+name: probe
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+jobs:
+  diag:
+    if: >
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request && startsWith(github.event.comment.body, '/probe'))
+    runs-on: ubuntu-latest
+    steps:
+      - id: pr
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          N="${{ github.event.pull_request.number || github.event.issue.number }}"
+          REF=$(gh api "repos/${{ github.repository }}/pulls/$N" --jq .head.ref)
+          echo "raw_bytes:"
+          printf '%s' "$REF" | xxd
+          { echo "ref<<EOF"; printf '%s' "$REF"; echo; echo "EOF"; } >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v4.4.0
+        continue-on-error: true
+        with:
+          ref: ${{ steps.pr.outputs.ref }}
+      - run: |
+          echo "=== FETCHED HEAD ==="
+          git log -1 --pretty=fuller || true
+          echo "=== FILES ==="
+          ls -la
